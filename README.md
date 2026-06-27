@@ -1,4 +1,4 @@
-# A correlac¸ ˜ao cruzada entre canais na classificação de ECGs
+# A correlação cruzada entre canais na classificação de ECGs
 
 ## Apresentação
 
