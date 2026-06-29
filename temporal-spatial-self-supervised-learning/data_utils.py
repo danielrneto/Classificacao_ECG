@@ -165,14 +165,6 @@ def obtain_lead_loss(inputs, latent_embeddings, para_dict, b, labels, save=False
             else:
                 input_matrix = cossine_sim(input_array)
                 latent_matrix = cossine_sim(latent_array)
-                # input_norm_vector = input_array.norm(dim=1).unsqueeze(0) # get norm per channel, transform into 2D array (1 x channels)
-                # input_sim_matrix = torch.mm(input_array, input_array.transpose(0, 1)) # similarity matrix of input, 
-                # input_norm_matrix = torch.mm(input_norm_vector.transpose(0, 1), input_norm_vector) # combination of all norms (open multiplication)
-                # input_matrix = input_sim_matrix / (input_norm_matrix + 1e-8) # normalize similarities
-                # latent_norm_vector = latent_array.norm(dim=1).unsqueeze(0) # do the same for latent array
-                # latent_sim_matrix = torch.mm(latent_array, latent_array.transpose(0, 1))
-                # latent_norm_matrix = torch.mm(latent_norm_vector.transpose(0, 1), latent_norm_vector)
-                # latent_matrix = latent_sim_matrix / (latent_norm_matrix + 1e-8)
             # calculate distances with similarity calculated
             input_distance = torch.reshape(input_matrix, (-1,))
             latent_distance = torch.reshape(latent_matrix, (-1,))

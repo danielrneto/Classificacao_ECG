@@ -34,4 +34,4 @@ chapman*/*.pkl
 !.vscode/tasks.json
 
 # General Editors
-*.txt
+# *.txt
