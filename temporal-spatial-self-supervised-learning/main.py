@@ -352,6 +352,7 @@ def finetune_test(para_dict):
 
 
 def main():
+    # seed 0 = pré-treinamento original, com similaridade de cossenos
     # seed 1 = pré-treinamento chapman, original + chapman_reduced
     # seed 2 = pré-treinamento sem pearson + chapman_reduced
     # seed 3 = pré-treinamento, chapman denoised
@@ -365,15 +366,16 @@ def main():
     para_dict['shuffles'] = {'train': True, 'val': False, 'test': False}
     para_dict['max_epochs'] = 400
     index = 2 # controle de dataset
-    max_seed = 6 # testa cada combinação para 5 seeds distintas
+    max_seed = 1 # testa cada combinação para 5 seeds distintas
     setup_seed(1)
     para_dict['basepath_to_data'] = os.path.join(os.getcwd(), 'IA753A')
     para_dict['model_results'] = os.path.join(os.getcwd(), 'IA753A/Results') # pasta para salvar resultados
     para_dict['lr'] = 1e-3
     para_dict['patience'] = 8 # quantas épocas percorrer sem melhora na validação antes de parar o treinamento
     para_dict['load_weights'] = True # se True, carrega pesos pré-treinados para treinamento linear e fine-tuning
-    para_dict['frozen'] = True # se True, congela pesos do modelo pré-treinado para treinamento linear e fine-tuning
-    para_dict['use_lead_loss'] = True
+    para_dict['frozen'] = False # se True, congela pesos do modelo pré-treinado para treinamento linear e fine-tuning
+    para_dict['use_lead_loss'] = True # se true, utiliza loss de canais
+    para_dict['use_cross_correlation'] = False # se true, substitui similaridade de cossenos por correlação de Pearson
     
     # combinações de experimentos
     frist_dataset_list = ['chapman', 'chapman_denoised', 'chapman_reduced', 'physionet2020', 'ptb_xl'][index:index + 1]
@@ -389,7 +391,7 @@ def main():
     for first_dataset, frist_noutput, second_datasets, second_noutputs in zip(frist_dataset_list, frist_noutputs, second_dataset_list, second_noutputs_list):
         for model_name in model_list:
             para_dict['model_name'] = model_name
-            for seed in range(5,max_seed):
+            for seed in range(0,max_seed):
                 para_dict['dataset_name'] = first_dataset
                 print(first_dataset, 'model_name=', para_dict['model_name'], 'seed: ', seed)
                 # salva resultados por combinação e seed
