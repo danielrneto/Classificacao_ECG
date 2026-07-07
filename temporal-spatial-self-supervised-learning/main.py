@@ -17,7 +17,7 @@ import torch.optim as optim
 from tqdm import tqdm
 import copy
 from sklearn.preprocessing import LabelBinarizer
-from sklearn.metrics import roc_auc_score, balanced_accuracy_score, recall_score
+from sklearn.metrics import roc_auc_score, balanced_accuracy_score, cohen_kappa_score
 
 def setup_seed(seed=1):
     torch.manual_seed(seed)
@@ -90,26 +90,27 @@ def single_linear(phase, dataloader, model, optimizer, para_dict):
         n += 1
 
     epoch_loss = running_loss / n
-    outputs_list = np.concatenate(outputs_list) # actually "wrong" because it does not set the predicted labels correctly
-    outputs_list = outputs_list - np.max(outputs_list, axis=1, keepdims=True)
-    outputs_list = np.where(outputs_list == 0, 1, 0) # defines 1 class per sample, as we should
-    labels_list = np.concatenate(labels_list)
-    ohe = LabelBinarizer() # redundante
-    labels_ohe = ohe.fit_transform(labels_list)
-    all_auc, all_acc, all_recall = [], [], []
-    # calcula auroc e acurácia balanceada para cada uma das classes
-    for i in range(labels_ohe.shape[1]):
-        auc = roc_auc_score(labels_ohe[:, i], outputs_list[:, i])
-        acc = balanced_accuracy_score(labels_ohe[:, i], outputs_list[:, i], adjusted=False)
-        recall = recall_score(labels_ohe[:, i], outputs_list[:, i], average='binary')
-        all_recall.append(recall)
+    outputs_list = np.concatenate(outputs_list) # outputs the logits, not final decision
+    inferred_list = outputs_list.argmax(axis=1) # choosing of the actual class
+    # inferred_list = outputs_list - np.max(outputs_list, axis=1, keepdims=True) # choosing of the actual class
+    # inferred_list = np.where(inferred_list == 0, 1, 0) # defines 1 class per sample, as we should
+    labels_list = np.concatenate(labels_list) # true labels, in one-hot format
+    labels_1d = labels_list.argmax(axis=1) # true labels, in 1d format
+    # ohe = LabelBinarizer() # redundante
+    # labels_ohe = ohe.fit_transform(labels_list)
+    all_auc = []
+    # cálculo de bacc e kappa é direto, pois biblioteca trata multi-classes internamente
+    acc = balanced_accuracy_score(labels_1d, inferred_list, adjusted=False)
+    kappa = cohen_kappa_score(labels_1d, inferred_list)
+    # calcula auroc individualmente para cada uma das classes, depois faz-se a média
+    for i in range(labels_list.shape[1]):
+        auc = roc_auc_score(labels_list[:, i], outputs_list[:, i])
         all_auc.append(auc)
-        all_acc.append(acc)
     # mean over all aurocs and balanced accuracy (recalls)
     epoch_auroc = np.mean(all_auc)
-    epoch_acc = np.mean(all_acc)
-    epoch_recall = np.mean(all_recall)
-    return epoch_loss.cpu().detach().numpy(), epoch_auroc, epoch_acc, epoch_recall
+    epoch_acc = acc
+    epoch_kappa = kappa
+    return epoch_loss.cpu().detach().numpy(), epoch_auroc, epoch_acc, epoch_kappa
 
 
 def cl_train(para_dict):
@@ -208,17 +209,17 @@ def linear_train(para_dict):
                     model.train()
                 elif phase == 'val':
                     model.eval()
-                epoch_loss, epoch_roc, epoch_acc, epoch_recall = single_linear(phase, dataloader, model, optimizer, para_dict)
+                epoch_loss, epoch_roc, epoch_acc, epoch_kappa = single_linear(phase, dataloader, model, optimizer, para_dict)
                 if phase == 'train':
                     train_loss = epoch_loss
                     train_roc = epoch_roc
                     train_acc = epoch_acc
-                    train_recall = epoch_recall
+                    train_kappa = epoch_kappa
                 elif phase == 'val':
                     val_loss = epoch_loss
                     val_roc = epoch_roc
                     val_acc = epoch_acc
-                    val_recall = epoch_recall
+                    val_kappa = epoch_kappa
 
                 if phase == 'val' and epoch_loss < best_loss:
                     best_loss = epoch_loss
@@ -228,8 +229,8 @@ def linear_train(para_dict):
                 elif phase == 'val' and epoch_loss >= best_loss:
                     stop_counter += 1
             tqdmEpochs.set_postfix(ordered_dict={
-                "l": '%.2f' % train_loss + ',%.2f' % train_roc + ',%.2f' % train_acc + ',%.2f' % train_recall + ',\
-                      %.2f' % val_loss + ',%.2f' % val_roc + ',%.2f' % val_acc + ',%.2f' % val_recall,
+                "l": '%.2f' % train_loss + ',%.2f' % train_roc + ',%.2f' % train_acc + ',%.2f' % train_kappa + ',\
+                      %.2f' % val_loss + ',%.2f' % val_roc + ',%.2f' % val_acc + ',%.2f' % val_kappa,
                 'b': '%.2f' % best_loss,
                 's': stop_counter
             })
@@ -263,8 +264,8 @@ def linear_test(para_dict): # avaliar o formato do dado
     optimizer = optim.Adam(list(model.parameters()), lr=para_dict['lr'], weight_decay=0)
     for phase in phases:
         model.eval()
-        epoch_loss, epoch_roc, epoch_acc, epoch_recall = single_linear(phase, dataloader, model, optimizer, para_dict)
-        print('%.4f' % epoch_loss, '%.4f' % epoch_roc, '%.4f' % epoch_acc, '%.4f' % epoch_recall)
+        epoch_loss, epoch_roc, epoch_acc, epoch_kappa = single_linear(phase, dataloader, model, optimizer, para_dict)
+        print('%.4f' % epoch_loss, '%.4f' % epoch_roc, '%.4f' % epoch_acc, '%.4f' % epoch_kappa)
     return epoch_roc
 
 
@@ -365,15 +366,15 @@ def main():
     para_dict['lead_number'] = 12
     para_dict['shuffles'] = {'train': True, 'val': False, 'test': False}
     para_dict['max_epochs'] = 400
-    index = 2 # controle de dataset
-    max_seed = 1 # testa cada combinação para 5 seeds distintas
+    index = 1 # controle de dataset
+    max_seed = 5 # testa cada combinação para 5 seeds distintas
     setup_seed(1)
     para_dict['basepath_to_data'] = os.path.join(os.getcwd(), 'IA753A')
     para_dict['model_results'] = os.path.join(os.getcwd(), 'IA753A/Results') # pasta para salvar resultados
     para_dict['lr'] = 1e-3
     para_dict['patience'] = 8 # quantas épocas percorrer sem melhora na validação antes de parar o treinamento
     para_dict['load_weights'] = True # se True, carrega pesos pré-treinados para treinamento linear e fine-tuning
-    para_dict['frozen'] = False # se True, congela pesos do modelo pré-treinado para treinamento linear e fine-tuning
+    para_dict['frozen'] = True # se True, congela pesos do modelo pré-treinado para treinamento linear e fine-tuning
     para_dict['use_lead_loss'] = True # se true, utiliza loss de canais
     para_dict['use_cross_correlation'] = False # se true, substitui similaridade de cossenos por correlação de Pearson
     
@@ -391,7 +392,7 @@ def main():
     for first_dataset, frist_noutput, second_datasets, second_noutputs in zip(frist_dataset_list, frist_noutputs, second_dataset_list, second_noutputs_list):
         for model_name in model_list:
             para_dict['model_name'] = model_name
-            for seed in range(0,max_seed):
+            for seed in range(4,max_seed):
                 para_dict['dataset_name'] = first_dataset
                 print(first_dataset, 'model_name=', para_dict['model_name'], 'seed: ', seed)
                 # salva resultados por combinação e seed
@@ -401,7 +402,7 @@ def main():
 
                 # determino número de classes
                 para_dict['noutputs'] = frist_noutput
-                if seed > 4: # faço pré-treinamento (contrastive loss)
+                if seed > 5: # faço pré-treinamento (contrastive loss)
                     cl_train(para_dict)
 
                 # faz treinamento
